@@ -1,0 +1,50 @@
+name: Daily activity
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/daily-activity.yml']
+  workflow_dispatch:
+  schedule:
+    # 12:00 and backup at 18:37 in Yekaterinburg
+    - cron: '0 7 15-27 12 *'
+    - cron: '37 13 15-27 12 *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-activity
+  cancel-in-progress: false
+
+jobs:
+  log:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Record the date once within the requested period
+        shell: bash
+        run: |
+          set -euo pipefail
+          day=$(date -u +%F)
+          local_day=$(TZ=Asia/Yekaterinburg date +%F)
+          git config user.name gal1ng3r1
+          git config user.email 333500725+gal1ng3r1@users.noreply.github.com
+          git var GIT_AUTHOR_IDENT
+          git push --dry-run origin HEAD:main
+          if [[ "$day" != "$local_day" || ! "$day" =~ ^2026-12-(1[5-9]|2[0-7])$ ]]; then
+            echo "Outside the scheduled date range."
+            exit 0
+          fi
+          if [[ ! -e ACTIVITY.md ]]; then
+            printf '# Automated activity log\n\n' > ACTIVITY.md
+          fi
+          if grep -Fxq -- "- $day" ACTIVITY.md; then
+            exit 0
+          fi
+          printf -- '- %s\n' "$day" >> ACTIVITY.md
+          git add -- ACTIVITY.md
+          git commit -m "chore: automated check-in $day" -- ACTIVITY.md
+          git push origin HEAD:main
